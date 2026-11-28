@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Test Class Muc & NganSach</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 820px;
+      margin: 32px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+      color: #1f2937;
+    }
+    section {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+      background: #ffffff;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 18px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    input[name="tenMuc"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    input[name="id"] {
+      width: 110px;
+    }
+    input[name="thang"] {
+      width: 125px;
+    }
+    input[name="mucId"] {
+      width: 110px;
+    }
+    input[name="soTien"] {
+      width: 150px;
+    }
+    button {
+      padding: 8px 14px;
+      border: 1px solid #0f172a;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    button.danger {
+      background: #ffffff;
+      border-color: #dc2626;
+      color: #dc2626;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+    .status {
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      border-left: 4px solid #0f172a;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    .status.error {
+      background: #fef2f2;
+      border-left-color: #dc2626;
+      color: #991b1b;
+    }
+  </style>
+</head>
+<body>
+  <h1>Test Class <code>Muc</code> &amp; <code>NganSach</code></h1>
+
+  <div id="status" class="status">Sẵn sàng.</div>
+
+  <section>
+    <h2>1. Test Class <code>Muc</code></h2>
+
+    <div class="row">
+      <input id="muc-ten" name="tenMuc" type="text" placeholder="Tên mục (ví dụ: Ăn uống)" />
+      <input id="muc-id" name="id" type="number" placeholder="ID (tùy chọn)" />
+      <button id="muc-btn-them" type="button">Thêm</button>
+    </div>
+
+    <div class="row">
+      <button id="muc-btn-liet-ke" class="secondary" type="button">Liệt kê</button>
+      <button id="muc-btn-save" class="secondary" type="button">Save</button>
+      <button id="muc-btn-load" class="secondary" type="button">Load</button>
+    </div>
+
+    <h3>Danh sách mục hiện tại</h3>
+    <pre id="muc-output">[]</pre>
+  </section>
+
+  <section>
+    <h2>2. Test Class <code>NganSach</code></h2>
+
+    <div class="row">
+      <input id="ns-thang" name="thang" type="text" placeholder="Tháng (VD: 2026-11)" />
+      <input id="ns-muc-id" name="mucId" type="text" placeholder="mucId" />
+      <input id="ns-so-tien" name="soTien" type="number" step="any" placeholder="Số tiền" />
+      <button id="ns-btn-them" type="button">Thêm / Cập nhật</button>
+    </div>
+
+    <div class="row">
+      <button id="ns-btn-liet-ke" class="secondary" type="button">Liệt kê</button>
+      <button id="ns-btn-save" class="secondary" type="button">Save</button>
+      <button id="ns-btn-load" class="secondary" type="button">Load</button>
+      <button id="ns-btn-xoa" class="danger" type="button">Xóa (theo tháng + mucId)</button>
+    </div>
+
+    <h3>Danh sách ngân sách hiện tại</h3>
+    <pre id="ns-output">[]</pre>
+  </section>
+
+  <script type="module">
+    import { NganSach,Muc } from "./ngan-sach.js";
+
+
+    
+
+    const statusEl = document.getElementById("status");
+
+    // --- DOM Muc ---
+    const mucTenInput = document.getElementById("muc-ten");
+    const mucIdInput = document.getElementById("muc-id");
+    const mucBtnThem = document.getElementById("muc-btn-them");
+    const mucBtnLietKe = document.getElementById("muc-btn-liet-ke");
+    const mucBtnSave = document.getElementById("muc-btn-save");
+    const mucBtnLoad = document.getElementById("muc-btn-load");
+    const mucOutputEl = document.getElementById("muc-output");
+
+    // --- DOM NganSach ---
+    const nsThangInput = document.getElementById("ns-thang");
+    const nsMucIdInput = document.getElementById("ns-muc-id");
+    const nsSoTienInput = document.getElementById("ns-so-tien");
+    const nsBtnThem = document.getElementById("ns-btn-them");
+    const nsBtnLietKe = document.getElementById("ns-btn-liet-ke");
+    const nsBtnSave = document.getElementById("ns-btn-save");
+    const nsBtnLoad = document.getElementById("ns-btn-load");
+    const nsBtnXoa = document.getElementById("ns-btn-xoa");
+    const nsOutputEl = document.getElementById("ns-output");
+
+    function setStatus(message, isError) {
+      statusEl.textContent = message;
+      if (isError) {
+        statusEl.classList.add("error");
+      } else {
+        statusEl.classList.remove("error");
+      }
+    }
+
+    function parseMucId(raw) {
+      const trimmed = String(raw).trim();
+      if (trimmed === "") {
+        return "";
+      }
+      if (/^-?\d+$/.test(trimmed)) {
+        return Number(trimmed);
+      }
+      return trimmed;
+    }
+
+    function renderMuc() {
+      mucOutputEl.textContent = JSON.stringify(Muc.lietKe(), null, 2);
+    }
+
+    function renderNganSach(filterFn) {
+      const list = NganSach.lietKe(filterFn);
+      nsOutputEl.textContent = JSON.stringify(list, null, 2);
+    }
+
+    // --- Events Muc ---
+    mucBtnThem.addEventListener("click", () => {
+      try {
+        const tenMuc = mucTenInput.value;
+        const rawId = mucIdInput.value.trim();
+        const id = rawId === "" ? undefined : Number(rawId);
+
+        if (rawId !== "" && Number.isNaN(id)) {
+          throw new TypeError("ID mục phải là số hợp lệ.");
+        }
+
+        const muc = Muc.them(tenMuc, id);
+        renderMuc();
+        setStatus("Đã thêm/cập nhật mục #" + muc.mucId + ": " + muc.tenMuc, false);
+        mucTenInput.value = "";
+        mucIdInput.value = "";
+        mucTenInput.focus();
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    mucBtnLietKe.addEventListener("click", () => {
+      try {
+        renderMuc();
+        setStatus("Đã liệt kê " + Muc.lietKe().length + " mục.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    mucBtnSave.addEventListener("click", async () => {
+      try {
+        const saved = await Muc.saveAllMuc();
+        renderMuc();
+        setStatus("Đã lưu " + saved.length + " mục vào Cache.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    mucBtnLoad.addEventListener("click", async () => {
+      try {
+        const loaded = await Muc.loadAllMuc();
+        renderMuc();
+        setStatus("Đã tải " + loaded.length + " mục từ Cache.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    // --- Events NganSach ---
+    nsBtnThem.addEventListener("click", () => {
+      try {
+        const thang = nsThangInput.value.trim();
+        const mucId = parseMucId(nsMucIdInput.value);
+        const soTien = Number(nsSoTienInput.value);
+
+        const ns = NganSach.them({
+          thang: thang,
+          mucId: mucId,
+          soTien: soTien
+        });
+
+        renderNganSach();
+        setStatus(
+          "Đã lưu ngân sách tháng " +
+            ns.thang +
+            " | mucId: " +
+            ns.mucId +
+            " | số tiền: " +
+            ns.soTien,
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    nsBtnLietKe.addEventListener("click", () => {
+      try {
+        const thangFilter = nsThangInput.value.trim();
+        if (thangFilter !== "") {
+          renderNganSach((item) => item.thang === thangFilter);
+          setStatus("Đã lọc ngân sách theo tháng " + thangFilter + ".", false);
+        } else {
+          renderNganSach();
+          setStatus("Đã liệt kê " + NganSach.lietKe().length + " ngân sách.", false);
+        }
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    nsBtnSave.addEventListener("click", async () => {
+      try {
+        const saved = await NganSach.saveAllNganSach();
+        renderNganSach();
+        setStatus("Đã lưu " + saved.length + " ngân sách vào Cache.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    nsBtnLoad.addEventListener("click", async () => {
+      try {
+        const loaded = await NganSach.loadAllNganSach();
+        renderNganSach();
+        setStatus("Đã tải " + loaded.length + " ngân sách từ Cache.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    nsBtnXoa.addEventListener("click", () => {
+      try {
+        const thang = nsThangInput.value.trim();
+        const mucId = parseMucId(nsMucIdInput.value);
+        const target = NganSach.from(thang, mucId);
+
+        if (!target) {
+          throw new Error(
+            "Không tìm thấy ngân sách cho tháng \"" + thang + "\" và mucId \"" + mucId + "\"."
+          );
+        }
+
+        target.xoa();
+        renderNganSach();
+        setStatus(
+          "Đã xóa ngân sách tháng " + thang + " | mucId: " + mucId + ".",
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
