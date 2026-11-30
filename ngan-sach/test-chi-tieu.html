@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Test Class ChiTieu</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 840px;
+      margin: 32px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+      color: #1f2937;
+    }
+    section {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+      background: #ffffff;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 18px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    input[name="id"] {
+      width: 95px;
+    }
+    input[name="dienGiai"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    input[name="soTien"] {
+      width: 135px;
+    }
+    input[name="nganSachId"] {
+      width: 120px;
+    }
+    input[name="ngay"] {
+      width: 145px;
+    }
+    input[name="thang"] {
+      width: 130px;
+    }
+    button {
+      padding: 8px 14px;
+      border: 1px solid #0f172a;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    button.danger {
+      background: #ffffff;
+      border-color: #dc2626;
+      color: #dc2626;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+    .status {
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      border-left: 4px solid #0f172a;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    .status.error {
+      background: #fef2f2;
+      border-left-color: #dc2626;
+      color: #991b1b;
+    }
+    .hint {
+      font-size: 13px;
+      color: #475569;
+      margin: 0 0 12px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Test Class <code>ChiTieu</code></h1>
+
+  <div id="status" class="status">Sẵn sàng.</div>
+
+  <section>
+    <h2>1. Form Chi Tiêu (Thêm / Cập nhật)</h2>
+    <p class="hint">
+      Khi <strong>Thêm</strong>, có thể để trống <strong>ID</strong> để tự lấy <code>chiTieuNextId</code> từ <code>/cau-hinh.json</code>. Khi <strong>Cập nhật</strong>, nhập <strong>ID</strong> cần sửa (có thể đổi <strong>Ngày</strong> sang tháng khác để test cập nhật 2 vị trí).
+    </p>
+
+    <div class="row">
+      <input id="ct-id" name="id" type="text" placeholder="ID" />
+      <input id="ct-dien-giai" name="dienGiai" type="text" placeholder="Diễn giải (VD: Ăn sáng)" />
+      <input id="ct-so-tien" name="soTien" type="number" step="any" placeholder="Số tiền" />
+      <input id="ct-ngan-sach-id" name="nganSachId" type="text" placeholder="nganSachId" />
+      <input id="ct-ngay" name="ngay" type="text" placeholder="Ngày (VD: 2026-11-30)" />
+    </div>
+
+    <div class="row">
+      <button id="btn-them" type="button">Thêm</button>
+      <button id="btn-cap-nhat" class="secondary" type="button">Cập nhật</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Thao tác theo Tháng &amp; Xóa</h2>
+
+    <div class="row">
+      <input id="ct-thang" name="thang" type="text" value="2026-11" placeholder="Tháng (VD: 2026-11)" />
+      <button id="btn-load-thang" class="secondary" type="button">Load tháng</button>
+      <button id="btn-save-thang" class="secondary" type="button">Save tháng</button>
+      <button id="btn-liet-ke-thang" class="secondary" type="button">Liệt kê tháng</button>
+    </div>
+
+    <div class="row">
+      <input id="ct-xoa-id" name="id" type="text" placeholder="ID chi tiêu cần xóa" />
+      <button id="btn-xoa" class="danger" type="button">Xóa</button>
+    </div>
+
+    <h3>Danh sách chi tiêu của tháng</h3>
+    <pre id="output">[]</pre>
+  </section>
+
+  <script type="module">
+    import { ChiTieu } from "./chi-tieu.js";
+
+    const statusEl = document.getElementById("status");
+    const outputEl = document.getElementById("output");
+
+    const idInput = document.getElementById("ct-id");
+    const dienGiaiInput = document.getElementById("ct-dien-giai");
+    const soTienInput = document.getElementById("ct-so-tien");
+    const nganSachIdInput = document.getElementById("ct-ngan-sach-id");
+    const ngayInput = document.getElementById("ct-ngay");
+    const thangInput = document.getElementById("ct-thang");
+    const xoaIdInput = document.getElementById("ct-xoa-id");
+
+    const btnThem = document.getElementById("btn-them");
+    const btnXoa = document.getElementById("btn-xoa");
+    const btnCapNhat = document.getElementById("btn-cap-nhat");
+    const btnLoadThang = document.getElementById("btn-load-thang");
+    const btnSaveThang = document.getElementById("btn-save-thang");
+    const btnLietKeThang = document.getElementById("btn-liet-ke-thang");
+
+    function setStatus(message, isError) {
+      statusEl.textContent = message;
+      if (isError) {
+        statusEl.classList.add("error");
+      } else {
+        statusEl.classList.remove("error");
+      }
+    }
+
+    function parseScalarId(raw) {
+      const trimmed = String(raw).trim();
+      if (trimmed === "") {
+        return undefined;
+      }
+      if (/^-?\d+$/.test(trimmed)) {
+        return Number(trimmed);
+      }
+      return trimmed;
+    }
+
+    function extractMonth(ngayStr) {
+      const trimmed = String(ngayStr).trim();
+      const cleaned = trimmed.replace(/\//g, "-");
+      const match = cleaned.match(/^(\d{4}-\d{1,2})/);
+      if (!match) {
+        return thangInput.value.trim();
+      }
+      const parts = match[1].split("-");
+      return parts[0] + "-" + String(Number(parts[1])).padStart(2, "0");
+    }
+
+    function renderList(list) {
+      outputEl.textContent = JSON.stringify(list, null, 2);
+    }
+
+    async function refreshThangView(thang) {
+      const targetThang = thang && thang.trim() ? thang.trim() : thangInput.value.trim();
+      if (!targetThang) {
+        renderList([]);
+        return;
+      }
+      thangInput.value = targetThang;
+      const list = await ChiTieu.lietKeThang(targetThang);
+      renderList(list);
+    }
+
+    btnThem.addEventListener("click", async () => {
+      try {
+        const id = parseScalarId(idInput.value);
+        const dienGiai = dienGiaiInput.value;
+        const soTien = Number(soTienInput.value);
+        const nganSachId = parseScalarId(nganSachIdInput.value);
+        const ngay = ngayInput.value.trim();
+
+        const payload = {
+          dienGiai: dienGiai,
+          soTien: soTien,
+          nganSachId: nganSachId,
+          ngay: ngay
+        };
+        if (id !== undefined) {
+          payload.id = id;
+        }
+
+        const created = await ChiTieu.them(payload);
+        const monthKey = extractMonth(created.ngay);
+        await refreshThangView(monthKey);
+
+        setStatus(
+          "Đã thêm chi tiêu #" +
+            created.id +
+            " (" +
+            created.dienGiai +
+            " - " +
+            created.soTien +
+            ") vào tháng " +
+            monthKey +
+            ".",
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnCapNhat.addEventListener("click", async () => {
+      try {
+        const id = parseScalarId(idInput.value);
+        if (id === undefined) {
+          throw new TypeError("Vui lòng nhập ID chi tiêu cần cập nhật.");
+        }
+
+        const dienGiai = dienGiaiInput.value;
+        const soTien = Number(soTienInput.value);
+        const nganSachId = parseScalarId(nganSachIdInput.value);
+        const ngay = ngayInput.value.trim();
+
+        const updated = await ChiTieu.capNhat({
+          id: id,
+          dienGiai: dienGiai,
+          soTien: soTien,
+          nganSachId: nganSachId,
+          ngay: ngay
+        });
+
+        const monthKey = extractMonth(updated.ngay);
+        await refreshThangView(monthKey);
+
+        setStatus(
+          "Đã cập nhật chi tiêu #" + updated.id + " (tháng " + monthKey + ").",
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnXoa.addEventListener("click", async () => {
+      try {
+        const targetId = parseScalarId(xoaIdInput.value);
+        if (targetId === undefined) {
+          throw new TypeError("Vui lòng nhập ID chi tiêu cần xóa.");
+        }
+
+        const removed = await ChiTieu.xoa(targetId);
+        if (!removed) {
+          throw new Error("Không tìm thấy chi tiêu với ID: " + targetId);
+        }
+
+        await refreshThangView(thangInput.value.trim());
+        setStatus("Đã xóa chi tiêu #" + targetId + ".", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnLoadThang.addEventListener("click", async () => {
+      try {
+        const thang = thangInput.value.trim();
+        const list = await ChiTieu.loadThang(thang);
+        renderList(list);
+        setStatus("Đã load " + list.length + " chi tiêu của tháng " + thang + ".", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnSaveThang.addEventListener("click", async () => {
+      try {
+        const thang = thangInput.value.trim();
+        const saved = await ChiTieu.saveThang(thang);
+        await refreshThangView(thang);
+        setStatus("Đã save " + saved.length + " chi tiêu của tháng " + thang + ".", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnLietKeThang.addEventListener("click", async () => {
+      try {
+        const thang = thangInput.value.trim();
+        const list = await ChiTieu.lietKeThang(thang);
+        renderList(list);
+        setStatus("Đã liệt kê " + list.length + " chi tiêu của tháng " + thang + ".", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
