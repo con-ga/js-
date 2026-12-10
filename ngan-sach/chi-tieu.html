@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quản lý Chi Tiêu</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 920px;
+      margin: 32px auto;
+      padding: 0 16px;
+      line-height: 1.5;
+      color: #1f2937;
+      background: #f8fafc;
+    }
+    h1 {
+      margin-top: 0;
+    }
+    section {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin-top: 0;
+      font-size: 18px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+    input,
+    select {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 14px;
+      background: #ffffff;
+    }
+    input[name="id"] {
+      width: 90px;
+    }
+    input[name="dienGiai"] {
+      flex: 1;
+      min-width: 180px;
+    }
+    input[name="soTien"] {
+      width: 135px;
+    }
+    select[name="mucId"] {
+      min-width: 180px;
+    }
+    input[name="ngay"] {
+      width: 150px;
+    }
+    input[name="thangLoc"] {
+      width: 135px;
+    }
+    button {
+      padding: 8px 14px;
+      border: 1px solid #0f172a;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    button.danger {
+      background: #ffffff;
+      border-color: #dc2626;
+      color: #dc2626;
+      padding: 5px 10px;
+      font-size: 13px;
+    }
+    button.edit {
+      background: #ffffff;
+      border-color: #2563eb;
+      color: #2563eb;
+      padding: 5px 10px;
+      font-size: 13px;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    .status {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      border-left: 4px solid #0f172a;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+    .status.error {
+      background: #fef2f2;
+      border-left-color: #dc2626;
+      color: #991b1b;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 14px;
+    }
+    th,
+    td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 10px 8px;
+      text-align: left;
+    }
+    th {
+      background: #f8fafc;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+    }
+    .muted {
+      color: #64748b;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Quản lý Chi Tiêu</h1>
+
+  <div id="status" class="status">Đang khởi tạo dữ liệu...</div>
+
+  <section>
+    <h2>Thêm / Sửa Chi Tiêu</h2>
+    <div class="row">
+      <input id="ct-id" name="id" type="text" placeholder="ID (sửa)" readonly />
+      <input id="ct-dien-giai" name="dienGiai" type="text" placeholder="Diễn giải (VD: Ăn trưa)" />
+      <input id="ct-so-tien" name="soTien" type="number" step="any" placeholder="Số tiền" />
+      <select id="ct-muc-id" name="mucId">
+        <option value="">-- Chọn mục --</option>
+      </select>
+      <input id="ct-ngay" name="ngay" type="date" />
+    </div>
+    <div class="row">
+      <button id="btn-luu" type="button">Thêm mới</button>
+      <button id="btn-huy-sua" class="secondary" type="button">Xóa form / Hủy sửa</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Danh Sách Chi Tiêu</h2>
+    <div class="row">
+      <label for="filter-thang">Tháng:</label>
+      <input id="filter-thang" name="thangLoc" type="month" />
+      <button id="btn-liet-ke" class="secondary" type="button">Liệt kê</button>
+      <button id="btn-tai-lai-muc" class="secondary" type="button">Tải lại danh sách mục</button>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Ngày</th>
+          <th>Diễn giải</th>
+          <th>Mục (<code>mucId</code>)</th>
+          <th>Số tiền</th>
+          <th>Thao tác</th>
+        </tr>
+      </thead>
+      <tbody id="tbody-chi-tieu">
+        <tr>
+          <td colspan="6" class="muted">Chưa có dữ liệu.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <script type="module">
+import {Muc} from "./ngan-sach.js";
+import {ChiTieu} from "./chi-tieu.js";
+
+    const statusEl = document.getElementById("status");
+    const idInput = document.getElementById("ct-id");
+    const dienGiaiInput = document.getElementById("ct-dien-giai");
+    const soTienInput = document.getElementById("ct-so-tien");
+    const mucSelect = document.getElementById("ct-muc-id");
+    const ngayInput = document.getElementById("ct-ngay");
+    const filterThangInput = document.getElementById("filter-thang");
+    const tbodyEl = document.getElementById("tbody-chi-tieu");
+
+    const btnLuu = document.getElementById("btn-luu");
+    const btnHuySua = document.getElementById("btn-huy-sua");
+    const btnLietKe = document.getElementById("btn-liet-ke");
+    const btnTaiLaiMuc = document.getElementById("btn-tai-lai-muc");
+
+    function setStatus(message, isError) {
+      statusEl.textContent = message;
+      if (isError) {
+        statusEl.classList.add("error");
+      } else {
+        statusEl.classList.remove("error");
+      }
+    }
+
+    function layThangHienTai() {
+      const now = new Date();
+      return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+    }
+
+    function layHomNay() {
+      const now = new Date();
+      return (
+        now.getFullYear() +
+        "-" +
+        String(now.getMonth() + 1).padStart(2, "0") +
+        "-" +
+        String(now.getDate()).padStart(2, "0")
+      );
+    }
+
+    function renderMucSelect(selectedMucId) {
+      const currentVal =
+        selectedMucId !== undefined && selectedMucId !== null && selectedMucId !== ""
+          ? String(selectedMucId)
+          : mucSelect.value;
+
+      mucSelect.innerHTML = "";
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = "";
+      defaultOpt.textContent = "-- Chọn mục --";
+      mucSelect.appendChild(defaultOpt);
+
+      const dsMuc = Muc.lietKe();
+      for (let i = 0; i < dsMuc.length; i++) {
+        const m = dsMuc[i];
+        const opt = document.createElement("option");
+        opt.value = String(m.mucId);
+        opt.textContent = m.tenMuc;
+        if (String(m.mucId) === currentVal) {
+          opt.selected = true;
+        }
+        mucSelect.appendChild(opt);
+      }
+    }
+
+    function resetForm() {
+      idInput.value = "";
+      dienGiaiInput.value = "";
+      soTienInput.value = "";
+      mucSelect.value = "";
+      ngayInput.value = layHomNay();
+      btnLuu.textContent = "Thêm mới";
+    }
+
+    function parseMucIdValue(rawVal) {
+      if (rawVal === "" || rawVal === undefined || rawVal === null) {
+        return "";
+      }
+      if (/^-?\d+$/.test(String(rawVal).trim())) {
+        return Number(rawVal);
+      }
+      return String(rawVal).trim();
+    }
+
+    function formatTien(soTien) {
+      return Number(soTien).toLocaleString("vi-VN") + " đ";
+    }
+
+    function renderTable(list) {
+      tbodyEl.innerHTML = "";
+      if (!Array.isArray(list) || list.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 6;
+        td.className = "muted";
+        td.textContent = "Không có khoản chi tiêu nào trong tháng này.";
+        tr.appendChild(td);
+        tbodyEl.appendChild(tr);
+        return;
+      }
+
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        const mucObj = Muc.fromId(item.mucId);
+        const tenMucHienThi = mucObj ? mucObj.tenMuc : "Mục #" + item.mucId;
+
+        const tr = document.createElement("tr");
+
+        const tdId = document.createElement("td");
+        tdId.textContent = String(item.id);
+
+        const tdNgay = document.createElement("td");
+        tdNgay.textContent = item.ngay;
+
+        const tdDienGiai = document.createElement("td");
+        tdDienGiai.textContent = item.dienGiai;
+
+        const tdMuc = document.createElement("td");
+        tdMuc.textContent = tenMucHienThi;
+
+        const tdSoTien = document.createElement("td");
+        tdSoTien.textContent = formatTien(item.soTien);
+
+        const tdActions = document.createElement("td");
+        const wrap = document.createElement("div");
+        wrap.className = "actions";
+
+        const btnEdit = document.createElement("button");
+        btnEdit.type = "button";
+        btnEdit.className = "edit";
+        btnEdit.textContent = "Sửa";
+        btnEdit.addEventListener("click", function () {
+          idInput.value = String(item.id);
+          dienGiaiInput.value = item.dienGiai;
+          soTienInput.value = String(item.soTien);
+          renderMucSelect(item.mucId);
+          ngayInput.value = item.ngay;
+          btnLuu.textContent = "Lưu cập nhật";
+          setStatus("Đang sửa chi tiêu #" + item.id + ".", false);
+        });
+
+        const btnDelete = document.createElement("button");
+        btnDelete.type = "button";
+        btnDelete.className = "danger";
+        btnDelete.textContent = "Xóa";
+        btnDelete.addEventListener("click", async function () {
+          try {
+            const ok = await ChiTieu.xoa(item.id);
+            if (!ok) {
+              throw new Error("Không tìm thấy chi tiêu #" + item.id);
+            }
+            if (idInput.value === String(item.id)) {
+              resetForm();
+            }
+            await taiVaHienThiThang(filterThangInput.value);
+            setStatus("Đã xóa chi tiêu #" + item.id + ".", false);
+          } catch (err) {
+            setStatus(err.message, true);
+          }
+        });
+
+        wrap.appendChild(btnEdit);
+        wrap.appendChild(btnDelete);
+        tdActions.appendChild(wrap);
+
+        tr.appendChild(tdId);
+        tr.appendChild(tdNgay);
+        tr.appendChild(tdDienGiai);
+        tr.appendChild(tdMuc);
+        tr.appendChild(tdSoTien);
+        tr.appendChild(tdActions);
+        tbodyEl.appendChild(tr);
+      }
+    }
+
+    async function taiVaHienThiThang(thang) {
+      const targetThang = thang && thang.trim() ? thang.trim() : layThangHienTai();
+      filterThangInput.value = targetThang;
+      const list = await ChiTieu.lietKeThang(targetThang);
+      renderTable(list);
+      return list;
+    }
+
+    btnLuu.addEventListener("click", async function () {
+      try {
+        const rawId = idInput.value.trim();
+        const dienGiai = dienGiaiInput.value;
+        const soTien = Number(soTienInput.value);
+        const mucId = parseMucIdValue(mucSelect.value);
+        const ngay = ngayInput.value;
+
+        if (!mucId) {
+          throw new TypeError("Vui lòng chọn mục chi tiêu.");
+        }
+
+        if (rawId === "") {
+          const created = await ChiTieu.them({
+            dienGiai: dienGiai,
+            soTien: soTien,
+            mucId: mucId,
+            ngay: ngay
+          });
+          const thangMoi = created.ngay.slice(0, 7);
+          await taiVaHienThiThang(thangMoi);
+          resetForm();
+          setStatus("Đã thêm chi tiêu #" + created.id + ".", false);
+        } else {
+          const idNum = /^-?\d+$/.test(rawId) ? Number(rawId) : rawId;
+          const updated = await ChiTieu.capNhat({
+            id: idNum,
+            dienGiai: dienGiai,
+            soTien: soTien,
+            mucId: mucId,
+            ngay: ngay
+          });
+          const thangCapNhat = updated.ngay.slice(0, 7);
+          await taiVaHienThiThang(thangCapNhat);
+          resetForm();
+          setStatus("Đã cập nhật chi tiêu #" + updated.id + ".", false);
+        }
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnHuySua.addEventListener("click", function () {
+      resetForm();
+      setStatus("Đã làm mới form.", false);
+    });
+
+    btnLietKe.addEventListener("click", async function () {
+      try {
+        const list = await taiVaHienThiThang(filterThangInput.value);
+        setStatus(
+          "Đã liệt kê " + list.length + " chi tiêu của tháng " + filterThangInput.value + ".",
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    btnTaiLaiMuc.addEventListener("click", async function () {
+      try {
+        await Muc.loadAllMuc();
+        renderMucSelect();
+        renderTable(await ChiTieu.lietKeThang(filterThangInput.value));
+        setStatus("Đã tải lại " + Muc.lietKe().length + " mục từ Cache.", false);
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
+    (async function init() {
+    console.log("initing...");
+      try {
+        ngayInput.value = layHomNay();
+        filterThangInput.value = layThangHienTai();
+        await Muc.loadAllMuc();
+        renderMucSelect();
+        const list = await taiVaHienThiThang(filterThangInput.value);
+        setStatus(
+          "Sẵn sàng (" +
+            Muc.lietKe().length +
+            " mục, " +
+            list.length +
+            " chi tiêu tháng " +
+            filterThangInput.value +
+            ").",
+          false
+        );
+        console.log("inited successfully");
+      } catch (err) {
+        setStatus(err.message, true);
+        console.error("init failed");
+      }
+      
+    })();
+  </script>
+</body>
+</html>
