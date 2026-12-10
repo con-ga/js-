@@ -7,7 +7,7 @@
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      max-width: 920px;
+      max-width: 980px;
       margin: 32px auto;
       padding: 0 16px;
       line-height: 1.5;
@@ -44,23 +44,31 @@
       background: #ffffff;
     }
     input[name="id"] {
-      width: 90px;
+      width: 85px;
     }
     input[name="dienGiai"] {
       flex: 1;
-      min-width: 180px;
+      min-width: 160px;
     }
     input[name="soTien"] {
-      width: 135px;
+      width: 130px;
     }
     select[name="mucId"] {
-      min-width: 180px;
+      min-width: 165px;
     }
     input[name="ngay"] {
-      width: 150px;
+      width: 145px;
+    }
+    input[name="ghiChu"] {
+      flex: 1;
+      min-width: 160px;
     }
     input[name="thangLoc"] {
-      width: 135px;
+      width: 140px;
+    }
+    input[name="tuNgay"],
+    input[name="denNgay"] {
+      width: 145px;
     }
     button {
       padding: 8px 14px;
@@ -146,6 +154,7 @@
         <option value="">-- Chọn mục --</option>
       </select>
       <input id="ct-ngay" name="ngay" type="date" />
+      <input id="ct-ghi-chu" name="ghiChu" type="text" placeholder="Ghi chú (tùy chọn)" />
     </div>
     <div class="row">
       <button id="btn-luu" type="button">Thêm mới</button>
@@ -158,8 +167,16 @@
     <div class="row">
       <label for="filter-thang">Tháng:</label>
       <input id="filter-thang" name="thangLoc" type="month" />
-      <button id="btn-liet-ke" class="secondary" type="button">Liệt kê</button>
+      <button id="btn-liet-ke" class="secondary" type="button">Liệt kê tháng</button>
       <button id="btn-tai-lai-muc" class="secondary" type="button">Tải lại danh sách mục</button>
+    </div>
+
+    <div class="row">
+      <label for="filter-tu-ngay">Từ ngày:</label>
+      <input id="filter-tu-ngay" name="tuNgay" type="date" />
+      <label for="filter-den-ngay">Đến ngày:</label>
+      <input id="filter-den-ngay" name="denNgay" type="date" />
+      <button id="btn-liet-ke-khoang" class="secondary" type="button">Liệt kê khoảng ngày</button>
     </div>
 
     <table>
@@ -168,22 +185,481 @@
           <th>ID</th>
           <th>Ngày</th>
           <th>Diễn giải</th>
-          <th>Mục (<code>mucId</code>)</th>
+          <th>Mục</th>
           <th>Số tiền</th>
+          <th>Ghi chú</th>
           <th>Thao tác</th>
         </tr>
       </thead>
       <tbody id="tbody-chi-tieu">
         <tr>
-          <td colspan="6" class="muted">Chưa có dữ liệu.</td>
+          <td colspan="7" class="muted">Chưa có dữ liệu.</td>
         </tr>
       </tbody>
     </table>
   </section>
 
   <script type="module">
-import {Muc} from "./ngan-sach.js";
-import {ChiTieu} from "./chi-tieu.js";
+    class MyCache {
+      static origin =
+        typeof globalThis !== "undefined" &&
+        globalThis.location &&
+        globalThis.location.origin
+          ? globalThis.location.origin
+          : "";
+
+      #cacheName;
+      #cachePromise = null;
+
+      constructor(cacheName = "budget-app-v1") {
+        if (!cacheName || typeof cacheName !== "string") {
+          throw new TypeError("cacheName phải là chuỗi không rỗng.");
+        }
+        this.#cacheName = cacheName;
+      }
+
+      get cacheName() {
+        return this.#cacheName;
+      }
+
+      static resolveUrl(url) {
+        if (typeof url !== "string" || !url.trim()) {
+          throw new TypeError("url phải là chuỗi không rỗng.");
+        }
+        const trimmed = url.trim();
+        const base = MyCache.origin || undefined;
+        try {
+          return new URL(trimmed, base).href;
+        } catch {
+          throw new TypeError("Không thể phân giải URL: " + trimmed);
+        }
+      }
+
+      async #getCache() {
+        if (typeof globalThis === "undefined" || !("caches" in globalThis)) {
+          throw new Error("Cache API không khả dụng trong môi trường hiện tại.");
+        }
+        if (!this.#cachePromise) {
+          this.#cachePromise = globalThis.caches.open(this.#cacheName);
+        }
+        return this.#cachePromise;
+      }
+
+      async get(url) {
+        const resolvedUrl = MyCache.resolveUrl(url);
+        const cache = await this.#getCache();
+        const response = await cache.match(resolvedUrl);
+        if (!response) {
+          return null;
+        }
+        return response.json();
+      }
+
+      async set(url, content) {
+        const resolvedUrl = MyCache.resolveUrl(url);
+        const cache = await this.#getCache();
+        const serialized = JSON.stringify(content);
+        if (serialized === undefined) {
+          throw new TypeError("content không thể là undefined khi lưu JSON.");
+        }
+        const response = new Response(serialized, {
+          headers: {
+            "Content-Type": "application/json; charset=utf-8"
+          }
+        });
+        await cache.put(resolvedUrl, response);
+      }
+    }
+
+    class Muc {
+      static #nextId = 1;
+      static #allMuc = [];
+      static cache = new MyCache("budget-app-v1");
+      static cacheUrl = "/data/muc.json";
+
+      constructor({ mucId, tenMuc }) {
+        if (!tenMuc || typeof tenMuc !== "string" || !tenMuc.trim()) {
+          throw new TypeError("tenMuc phải là chuỗi không rỗng.");
+        }
+        let resolvedId = mucId;
+        if (resolvedId === undefined || resolvedId === null || resolvedId === "") {
+          resolvedId = Muc.#nextId++;
+        } else if (
+          typeof resolvedId === "number" &&
+          Number.isInteger(resolvedId) &&
+          resolvedId >= Muc.#nextId
+        ) {
+          Muc.#nextId = resolvedId + 1;
+        }
+        this.mucId = resolvedId;
+        this.tenMuc = tenMuc.trim();
+      }
+
+      static fromId(mucId) {
+        return Muc.#allMuc.find((muc) => String(muc.mucId) === String(mucId)) || null;
+      }
+
+      static async loadAllMuc() {
+        const data = await Muc.cache.get(Muc.cacheUrl);
+        if (!Array.isArray(data)) {
+          Muc.#allMuc = [];
+          return Muc.lietKe();
+        }
+        Muc.#nextId = 1;
+        Muc.#allMuc = data.map(
+          (item) => new Muc({ mucId: item.mucId, tenMuc: item.tenMuc })
+        );
+        return Muc.lietKe();
+      }
+
+      static lietKe() {
+        return [...Muc.#allMuc];
+      }
+    }
+
+    class ChiTieu {
+      static #chiTieuNextId = 1;
+      static #cauHinhLoaded = false;
+      static #thangMap = new Map();
+      static cache = new MyCache("budget-app-v1");
+      static configUrl = "/cau-hinh.json";
+
+      constructor({ id, dienGiai, soTien, mucId, ngay, ghiChu = "" }) {
+        if (!dienGiai || typeof dienGiai !== "string" || !dienGiai.trim()) {
+          throw new TypeError("dienGiai phải là chuỗi không rỗng.");
+        }
+        if (typeof soTien !== "number" || Number.isNaN(soTien) || soTien <= 0) {
+          throw new TypeError("soTien phải là số dương hợp lệ.");
+        }
+        if (mucId === undefined || mucId === null || mucId === "") {
+          throw new TypeError("mucId không được để trống.");
+        }
+        if (!ngay || typeof ngay !== "string" || !ngay.trim()) {
+          throw new TypeError("ngay không được để trống.");
+        }
+
+        this.id = id;
+        this.dienGiai = dienGiai.trim();
+        this.soTien = soTien;
+        this.mucId = mucId;
+        this.ngay = ChiTieu.#chuanHoaNgay(ngay);
+        this.ghiChu = ghiChu === undefined || ghiChu === null ? "" : String(ghiChu).trim();
+      }
+
+      static #chuanHoaNgay(ngay) {
+        if (ngay instanceof Date) {
+          if (Number.isNaN(ngay.getTime())) {
+            throw new TypeError("ngay không phải đối tượng Date hợp lệ.");
+          }
+          const y = ngay.getFullYear();
+          const m = String(ngay.getMonth() + 1).padStart(2, "0");
+          const d = String(ngay.getDate()).padStart(2, "0");
+          return y + "-" + m + "-" + d;
+        }
+        const cleaned = String(ngay).trim().replace(/\//g, "-");
+        const match = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (!match) {
+          throw new TypeError("Định dạng ngày không hợp lệ: " + ngay + ". Dùng YYYY-MM-DD.");
+        }
+        return (
+          match[1] +
+          "-" +
+          String(Number(match[2])).padStart(2, "0") +
+          "-" +
+          String(Number(match[3])).padStart(2, "0")
+        );
+      }
+
+      static #chuanHoaThang(thang) {
+        const cleaned = String(thang).trim().replace(/\//g, "-");
+        const match = cleaned.match(/^(\d{4})-(\d{1,2})(?:-\d{1,2})?$/);
+        if (!match) {
+          throw new TypeError("Định dạng tháng không hợp lệ: " + thang);
+        }
+        return match[1] + "-" + String(Number(match[2])).padStart(2, "0");
+      }
+
+      static #getThangUrl(thang) {
+        const key = ChiTieu.#chuanHoaThang(thang);
+        const parts = key.split("-");
+        return "/data/chi-tieu/" + parts[0] + "/" + parts[1];
+      }
+
+      static #lietKeCacThangTrongKhoang(tuNgayKey, denNgayKey) {
+        const startParts = tuNgayKey.slice(0, 7).split("-");
+        const endParts = denNgayKey.slice(0, 7).split("-");
+
+        let year = Number(startParts[0]);
+        let month = Number(startParts[1]);
+        const endYear = Number(endParts[0]);
+        const endMonthNum = Number(endParts[1]);
+
+        const months = [];
+        while (year < endYear || (year === endYear && month <= endMonthNum)) {
+          months.push(year + "-" + String(month).padStart(2, "0"));
+          month += 1;
+          if (month > 12) {
+            month = 1;
+            year += 1;
+          }
+        }
+        return months;
+      }
+
+      static async #ensureConfigLoaded() {
+        if (ChiTieu.#cauHinhLoaded) {
+          return;
+        }
+        const cfg = await ChiTieu.cache.get(ChiTieu.configUrl);
+        if (
+          cfg &&
+          typeof cfg === "object" &&
+          typeof cfg.chiTieuNextId === "number" &&
+          Number.isInteger(cfg.chiTieuNextId) &&
+          cfg.chiTieuNextId >= 1
+        ) {
+          ChiTieu.#chiTieuNextId = cfg.chiTieuNextId;
+        } else {
+          ChiTieu.#chiTieuNextId = 1;
+        }
+        ChiTieu.#cauHinhLoaded = true;
+      }
+
+      static async #saveConfig() {
+        const existing = await ChiTieu.cache.get(ChiTieu.configUrl);
+        const nextCfg =
+          existing && typeof existing === "object" && !Array.isArray(existing)
+            ? Object.assign({}, existing)
+            : {};
+        nextCfg.chiTieuNextId = ChiTieu.#chiTieuNextId;
+        await ChiTieu.cache.set(ChiTieu.configUrl, nextCfg);
+      }
+
+      static async #capIdMoi() {
+        await ChiTieu.#ensureConfigLoaded();
+        const id = ChiTieu.#chiTieuNextId;
+        ChiTieu.#chiTieuNextId = id + 1;
+        await ChiTieu.#saveConfig();
+        return id;
+      }
+
+      static async loadThang(thang) {
+        const key = ChiTieu.#chuanHoaThang(thang);
+        const url = ChiTieu.#getThangUrl(key);
+        const raw = await ChiTieu.cache.get(url);
+        if (!Array.isArray(raw)) {
+          ChiTieu.#thangMap.set(key, []);
+          return [];
+        }
+        const items = raw.map(
+          (row) =>
+            new ChiTieu({
+              id: row.id,
+              dienGiai: row.dienGiai,
+              soTien: row.soTien,
+              mucId: row.mucId !== undefined ? row.mucId : row.nganSachId,
+              ngay: row.ngay,
+              ghiChu: row.ghiChu !== undefined ? row.ghiChu : ""
+            })
+        );
+        ChiTieu.#thangMap.set(key, items);
+        return [...items];
+      }
+
+      static async saveThang(thang) {
+        const key = ChiTieu.#chuanHoaThang(thang);
+        const url = ChiTieu.#getThangUrl(key);
+        const list = ChiTieu.#thangMap.get(key) || [];
+        const payload = list.map((item) => ({
+          id: item.id,
+          dienGiai: item.dienGiai,
+          soTien: item.soTien,
+          mucId: item.mucId,
+          ngay: item.ngay,
+          ghiChu: item.ghiChu
+        }));
+        await ChiTieu.cache.set(url, payload);
+        return payload;
+      }
+
+      static async them(chiTieu) {
+        const thangKey = ChiTieu.#chuanHoaThang(chiTieu.ngay);
+        await ChiTieu.loadThang(thangKey);
+        const id =
+          chiTieu.id !== undefined && chiTieu.id !== null && chiTieu.id !== ""
+            ? chiTieu.id
+            : await ChiTieu.#capIdMoi();
+
+        const instance = new ChiTieu({
+          id: id,
+          dienGiai: chiTieu.dienGiai,
+          soTien: chiTieu.soTien,
+          mucId: chiTieu.mucId,
+          ngay: chiTieu.ngay,
+          ghiChu: chiTieu.ghiChu
+        });
+
+        const list = ChiTieu.#thangMap.get(thangKey) || [];
+        list.push(instance);
+        ChiTieu.#thangMap.set(thangKey, list);
+        await ChiTieu.saveThang(thangKey);
+        return instance;
+      }
+
+      static async capNhat(chiTieu) {
+        if (chiTieu.id === undefined || chiTieu.id === null || chiTieu.id === "") {
+          throw new TypeError("Thiếu id khi cập nhật chi tiêu.");
+        }
+
+        let thangCu = null;
+        let idxCu = -1;
+
+        const loadedMonths = Array.from(ChiTieu.#thangMap.keys());
+        for (let i = 0; i < loadedMonths.length; i++) {
+          const key = loadedMonths[i];
+          const arr = ChiTieu.#thangMap.get(key) || [];
+          const found = arr.findIndex((item) => String(item.id) === String(chiTieu.id));
+          if (found !== -1) {
+            thangCu = key;
+            idxCu = found;
+            break;
+          }
+        }
+
+        if (thangCu === null && typeof globalThis !== "undefined" && "caches" in globalThis) {
+          const cache = await globalThis.caches.open(ChiTieu.cache.cacheName);
+          const requests = await cache.keys();
+          for (let i = 0; i < requests.length; i++) {
+            const reqUrl = new URL(requests[i].url);
+            const match = reqUrl.pathname.match(/\/data\/chi-tieu\/(\d{4})\/(\d{2})$/);
+            if (match) {
+              const key = match[1] + "-" + match[2];
+              const arr = await ChiTieu.loadThang(key);
+              const found = arr.findIndex((item) => String(item.id) === String(chiTieu.id));
+              if (found !== -1) {
+                thangCu = key;
+                idxCu = found;
+                break;
+              }
+            }
+          }
+        }
+
+        if (thangCu === null || idxCu === -1) {
+          throw new Error("Không tìm thấy chi tiêu với id: " + chiTieu.id);
+        }
+
+        const oldItem = ChiTieu.#thangMap.get(thangCu)[idxCu];
+        const updated = new ChiTieu({
+          id: oldItem.id,
+          dienGiai: chiTieu.dienGiai !== undefined ? chiTieu.dienGiai : oldItem.dienGiai,
+          soTien: chiTieu.soTien !== undefined ? chiTieu.soTien : oldItem.soTien,
+          mucId: chiTieu.mucId !== undefined ? chiTieu.mucId : oldItem.mucId,
+          ngay: chiTieu.ngay !== undefined ? chiTieu.ngay : oldItem.ngay,
+          ghiChu: chiTieu.ghiChu !== undefined ? chiTieu.ghiChu : oldItem.ghiChu
+        });
+
+        const thangMoi = ChiTieu.#chuanHoaThang(updated.ngay);
+
+        if (thangCu === thangMoi) {
+          const arr = ChiTieu.#thangMap.get(thangMoi);
+          arr[idxCu] = updated;
+          ChiTieu.#thangMap.set(thangMoi, arr);
+          await ChiTieu.saveThang(thangMoi);
+        } else {
+          await ChiTieu.loadThang(thangCu);
+          const arrCu = ChiTieu.#thangMap.get(thangCu) || [];
+          const remIdx = arrCu.findIndex((item) => String(item.id) === String(chiTieu.id));
+          if (remIdx !== -1) {
+            arrCu.splice(remIdx, 1);
+          }
+          ChiTieu.#thangMap.set(thangCu, arrCu);
+          await ChiTieu.saveThang(thangCu);
+
+          await ChiTieu.loadThang(thangMoi);
+          const arrMoi = ChiTieu.#thangMap.get(thangMoi) || [];
+          arrMoi.push(updated);
+          ChiTieu.#thangMap.set(thangMoi, arrMoi);
+          await ChiTieu.saveThang(thangMoi);
+        }
+
+        return updated;
+      }
+
+      static async xoa(chiTieuId) {
+        const loadedMonths = Array.from(ChiTieu.#thangMap.keys());
+        for (let i = 0; i < loadedMonths.length; i++) {
+          const key = loadedMonths[i];
+          const arr = ChiTieu.#thangMap.get(key) || [];
+          const idx = arr.findIndex((item) => String(item.id) === String(chiTieuId));
+          if (idx !== -1) {
+            arr.splice(idx, 1);
+            ChiTieu.#thangMap.set(key, arr);
+            await ChiTieu.saveThang(key);
+            return true;
+          }
+        }
+
+        if (typeof globalThis !== "undefined" && "caches" in globalThis) {
+          const cache = await globalThis.caches.open(ChiTieu.cache.cacheName);
+          const requests = await cache.keys();
+          for (let i = 0; i < requests.length; i++) {
+            const reqUrl = new URL(requests[i].url);
+            const match = reqUrl.pathname.match(/\/data\/chi-tieu\/(\d{4})\/(\d{2})$/);
+            if (match) {
+              const key = match[1] + "-" + match[2];
+              const arr = await ChiTieu.loadThang(key);
+              const idx = arr.findIndex((item) => String(item.id) === String(chiTieuId));
+              if (idx !== -1) {
+                arr.splice(idx, 1);
+                ChiTieu.#thangMap.set(key, arr);
+                await ChiTieu.saveThang(key);
+                return true;
+              }
+            }
+          }
+        }
+
+        return false;
+      }
+
+      static async lietKeThang(thang, filterCallBack) {
+        const list = await ChiTieu.loadThang(thang);
+        if (typeof filterCallBack === "function") {
+          return list.filter(filterCallBack);
+        }
+        return list;
+      }
+
+      static async lietKeKhoang(ngayBatDau, ngayKetThuc, filterCallBack) {
+        const tuNgay = ChiTieu.#chuanHoaNgay(ngayBatDau);
+        const denNgay = ChiTieu.#chuanHoaNgay(ngayKetThuc);
+
+        if (tuNgay > denNgay) {
+          throw new RangeError("ngayBatDau không được lớn hơn ngayKetThuc.");
+        }
+
+        const months = ChiTieu.#lietKeCacThangTrongKhoang(tuNgay, denNgay);
+        let ketQua = [];
+
+        for (let i = 0; i < months.length; i++) {
+          const itemsThang = await ChiTieu.loadThang(months[i]);
+          for (let j = 0; j < itemsThang.length; j++) {
+            const item = itemsThang[j];
+            const ngayItem = ChiTieu.#chuanHoaNgay(item.ngay);
+            if (ngayItem >= tuNgay && ngayItem <= denNgay) {
+              ketQua.push(item);
+            }
+          }
+        }
+
+        if (typeof filterCallBack === "function") {
+          ketQua = ketQua.filter(filterCallBack);
+        }
+
+        return ketQua;
+      }
+    }
 
     const statusEl = document.getElementById("status");
     const idInput = document.getElementById("ct-id");
@@ -191,12 +667,16 @@ import {ChiTieu} from "./chi-tieu.js";
     const soTienInput = document.getElementById("ct-so-tien");
     const mucSelect = document.getElementById("ct-muc-id");
     const ngayInput = document.getElementById("ct-ngay");
+    const ghiChuInput = document.getElementById("ct-ghi-chu");
     const filterThangInput = document.getElementById("filter-thang");
+    const filterTuNgayInput = document.getElementById("filter-tu-ngay");
+    const filterDenNgayInput = document.getElementById("filter-den-ngay");
     const tbodyEl = document.getElementById("tbody-chi-tieu");
 
     const btnLuu = document.getElementById("btn-luu");
     const btnHuySua = document.getElementById("btn-huy-sua");
     const btnLietKe = document.getElementById("btn-liet-ke");
+    const btnLietKeKhoang = document.getElementById("btn-liet-ke-khoang");
     const btnTaiLaiMuc = document.getElementById("btn-tai-lai-muc");
 
     function setStatus(message, isError) {
@@ -222,6 +702,11 @@ import {ChiTieu} from "./chi-tieu.js";
         "-" +
         String(now.getDate()).padStart(2, "0")
       );
+    }
+
+    function layDauThangHienTai() {
+      const now = new Date();
+      return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
     }
 
     function renderMucSelect(selectedMucId) {
@@ -255,6 +740,7 @@ import {ChiTieu} from "./chi-tieu.js";
       soTienInput.value = "";
       mucSelect.value = "";
       ngayInput.value = layHomNay();
+      ghiChuInput.value = "";
       btnLuu.textContent = "Thêm mới";
     }
 
@@ -277,9 +763,9 @@ import {ChiTieu} from "./chi-tieu.js";
       if (!Array.isArray(list) || list.length === 0) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 6;
+        td.colSpan = 7;
         td.className = "muted";
-        td.textContent = "Không có khoản chi tiêu nào trong tháng này.";
+        td.textContent = "Không có khoản chi tiêu nào.";
         tr.appendChild(td);
         tbodyEl.appendChild(tr);
         return;
@@ -307,6 +793,9 @@ import {ChiTieu} from "./chi-tieu.js";
         const tdSoTien = document.createElement("td");
         tdSoTien.textContent = formatTien(item.soTien);
 
+        const tdGhiChu = document.createElement("td");
+        tdGhiChu.textContent = item.ghiChu || "";
+
         const tdActions = document.createElement("td");
         const wrap = document.createElement("div");
         wrap.className = "actions";
@@ -321,6 +810,7 @@ import {ChiTieu} from "./chi-tieu.js";
           soTienInput.value = String(item.soTien);
           renderMucSelect(item.mucId);
           ngayInput.value = item.ngay;
+          ghiChuInput.value = item.ghiChu || "";
           btnLuu.textContent = "Lưu cập nhật";
           setStatus("Đang sửa chi tiêu #" + item.id + ".", false);
         });
@@ -354,6 +844,7 @@ import {ChiTieu} from "./chi-tieu.js";
         tr.appendChild(tdDienGiai);
         tr.appendChild(tdMuc);
         tr.appendChild(tdSoTien);
+        tr.appendChild(tdGhiChu);
         tr.appendChild(tdActions);
         tbodyEl.appendChild(tr);
       }
@@ -374,6 +865,7 @@ import {ChiTieu} from "./chi-tieu.js";
         const soTien = Number(soTienInput.value);
         const mucId = parseMucIdValue(mucSelect.value);
         const ngay = ngayInput.value;
+        const ghiChu = ghiChuInput.value;
 
         if (!mucId) {
           throw new TypeError("Vui lòng chọn mục chi tiêu.");
@@ -384,7 +876,8 @@ import {ChiTieu} from "./chi-tieu.js";
             dienGiai: dienGiai,
             soTien: soTien,
             mucId: mucId,
-            ngay: ngay
+            ngay: ngay,
+            ghiChu: ghiChu
           });
           const thangMoi = created.ngay.slice(0, 7);
           await taiVaHienThiThang(thangMoi);
@@ -397,7 +890,8 @@ import {ChiTieu} from "./chi-tieu.js";
             dienGiai: dienGiai,
             soTien: soTien,
             mucId: mucId,
-            ngay: ngay
+            ngay: ngay,
+            ghiChu: ghiChu
           });
           const thangCapNhat = updated.ngay.slice(0, 7);
           await taiVaHienThiThang(thangCapNhat);
@@ -426,6 +920,21 @@ import {ChiTieu} from "./chi-tieu.js";
       }
     });
 
+    btnLietKeKhoang.addEventListener("click", async function () {
+      try {
+        const tuNgay = filterTuNgayInput.value;
+        const denNgay = filterDenNgayInput.value;
+        const list = await ChiTieu.lietKeKhoang(tuNgay, denNgay);
+        renderTable(list);
+        setStatus(
+          "Đã liệt kê " + list.length + " chi tiêu từ " + tuNgay + " đến " + denNgay + ".",
+          false
+        );
+      } catch (err) {
+        setStatus(err.message, true);
+      }
+    });
+
     btnTaiLaiMuc.addEventListener("click", async function () {
       try {
         await Muc.loadAllMuc();
@@ -438,10 +947,11 @@ import {ChiTieu} from "./chi-tieu.js";
     });
 
     (async function init() {
-    console.log("initing...");
       try {
         ngayInput.value = layHomNay();
         filterThangInput.value = layThangHienTai();
+        filterTuNgayInput.value = layDauThangHienTai();
+        filterDenNgayInput.value = layHomNay();
         await Muc.loadAllMuc();
         renderMucSelect();
         const list = await taiVaHienThiThang(filterThangInput.value);
@@ -455,12 +965,9 @@ import {ChiTieu} from "./chi-tieu.js";
             ").",
           false
         );
-        console.log("inited successfully");
       } catch (err) {
         setStatus(err.message, true);
-        console.error("init failed");
       }
-      
     })();
   </script>
 </body>
